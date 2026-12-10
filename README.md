@@ -119,6 +119,10 @@ Your project routes (`SKILL.personal.md`) live outside the plugin, at
 (`$SKILL_ROUTER_PERSONAL_FILE` overrides the path). Learned data stays where it
 always was, in `~/.claude/skill_router_*`.
 
+Running in claude.ai cloud sessions or project threads, where plugins and hooks
+don't load? See [docs/cloud-threads.md](docs/cloud-threads.md) for the on-demand
+`scripts/route_here.sh` card and what doesn't work there.
+
 ### Migrating from the symlink install (v2.3 and earlier)
 
 The old install was a checkout symlinked to `~/.claude/skills/skill-router` plus

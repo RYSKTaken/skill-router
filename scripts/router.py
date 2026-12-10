@@ -1327,6 +1327,16 @@ def _skill_catalog() -> Optional[set[str]]:
         except OSError:
             pass
 
+    # claude.ai cloud sessions sync account skills and directory plugins into
+    # ~/.claude/{skills,plugins}/synced/ instead of the layouts above.
+    try:
+        import build_catalog  # type: ignore[import-not-found]
+        for e in build_catalog.scan_synced():
+            catalog.add(e["name"])
+            found_any = True
+    except Exception:
+        pass
+
     if not found_any:
         return None
     return catalog

@@ -58,6 +58,13 @@ CLAUDE_COMMANDS = HOME / ".claude" / "commands"
 CLAUDE_AGENTS = HOME / ".claude" / "agents"
 PLUGINS_CACHE = HOME / ".claude" / "plugins" / "cache"
 AGENT_SKILLS = HOME / ".agent" / "skills"
+# claude.ai cloud sessions (claude.ai/code, project threads) do not use
+# ~/.claude/skills/<name> or plugins/cache. They sync the account's skills and
+# enabled directory plugins into these folders, one bucket per account/org:
+#   skills/synced/<bucket>/<name>/SKILL.md            -> "anthropic-skills:<name>"
+#   plugins/synced/<bucket>/<id>/skills/<name>/...    -> "<plugin.json name>:<name>"
+SYNCED_SKILLS = HOME / ".claude" / "skills" / "synced"
+SYNCED_PLUGINS = HOME / ".claude" / "plugins" / "synced"
 COMPOSIO_SKILLS = HOME / ".composio-skills"
 
 # Frontmatter is YAML but we only need two scalar fields, and a real YAML
@@ -348,6 +355,41 @@ def scan_plugins(off: Optional[frozenset] = None) -> tuple[list[dict], list[dict
     return skills, agents
 
 
+def _subdirs(root: Path) -> list[Path]:
+    try:
+        return sorted(d for d in root.iterdir() if d.is_dir() and not d.name.startswith("."))
+    except OSError:
+        return []
+
+
+def scan_synced() -> list[dict]:
+    """Skills a claude.ai cloud session syncs in from the account (see SYNCED_*).
+
+    Names match what the Skill tool accepts there: account skills carry the
+    ``anthropic-skills:`` namespace, plugin skills the plugin's own name.
+    Plugins' ``inactive-skills`` folders are not loaded by the harness and are skipped.
+    """
+    out: list[dict] = []
+    if SYNCED_SKILLS.is_dir():
+        for bucket in _subdirs(SYNCED_SKILLS):
+            out.extend(scan_dir_skills(bucket, "synced-skill", True, "account",
+                                       prefix="anthropic-skills:"))
+    if SYNCED_PLUGINS.is_dir():
+        for bucket in _subdirs(SYNCED_PLUGINS):
+            for plugin in _subdirs(bucket):
+                ns = plugin.name
+                try:
+                    ns = json.loads((plugin / ".claude-plugin" / "plugin.json")
+                                    .read_text(encoding="utf-8")).get("name") or ns
+                except (OSError, ValueError, AttributeError):
+                    pass
+                out.extend(scan_dir_skills(plugin / "skills", "plugin-skill", True,
+                                           f"plugin:{ns}", prefix=f"{ns}:"))
+                out.extend(scan_commands(plugin / "commands", "plugin-command", True,
+                                         f"plugin:{ns}", prefix=f"{ns}:"))
+    return out
+
+
 def scan_project(cwd: Path) -> list[dict]:
     """Project-local skills under <cwd>/.claude/skills — invokable, highest priority."""
     out: list[dict] = []
@@ -400,6 +442,7 @@ def build(cwd: Optional[Path] = None) -> dict:
         skills.extend(scan_project(cwd))
     skills.extend(scan_dir_skills(CLAUDE_SKILLS, "skill", True, "user"))
     skills.extend(scan_commands(CLAUDE_COMMANDS, "command", True, "user"))
+    skills.extend(scan_synced())
 
     skills.extend(scan_builtins())
 
